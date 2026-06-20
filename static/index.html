@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>车辆运输机动仿真系统</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <header class="sys-header">
+        <div class="sys-header-left">
+            <div class="sys-logo">
+                <div class="logo-icon">车</div>
+                <div class="logo-text">
+                    <span class="logo-main">车辆运输机动仿真</span>
+                    <span class="logo-sub">路径规划与调度模拟系统</span>
+                </div>
+            </div>
+            <div class="sys-divider"></div>
+            <div class="sys-clock" id="sys-clock">00:00:00</div>
+        </div>
+        <div class="sys-header-center">
+            <div class="sim-status-bar" id="sim-status-bar">
+                <span class="status-dot"></span>
+                <span class="status-label">就绪</span>
+            </div>
+        </div>
+        <div class="sys-header-right">
+            <div class="speed-dial">
+                <span class="dial-label">仿真速度</span>
+                <div class="dial-track">
+                    <input type="range" id="speed-slider" min="0.5" max="5" step="0.5" value="1">
+                    <div class="dial-fill" id="speed-fill"></div>
+                </div>
+                <span class="dial-value" id="speed-value">1.0×</span>
+            </div>
+            <div class="sys-divider"></div>
+            <button id="btn-start" class="ctrl-btn ctrl-start" title="开始仿真">▶ 启动</button>
+            <button id="btn-pause" class="ctrl-btn ctrl-pause" title="暂停" disabled>⏸ 暂停</button>
+            <button id="btn-reset" class="ctrl-btn ctrl-reset" title="重置">↺ 重置</button>
+        </div>
+    </header>
+
+    <!-- 主视图 -->
+    <div class="main-viewport">
+        <!-- 左侧：地图 -->
+        <div class="map-panel">
+            <div class="panel-chrome">
+                <span class="chrome-label">战术地图</span>
+                <span class="chrome-coord" id="cursor-coord">X: ---  Y: ---</span>
+            </div>
+            <div class="map-viewport">
+                <canvas id="map-canvas"></canvas>
+                <div id="map-tooltip" class="map-tooltip"></div>
+                <div class="map-controls">
+                    <button id="zoom-in" class="map-ctrl-btn" title="放大">+</button>
+                    <button id="zoom-out" class="map-ctrl-btn" title="缩小">−</button>
+                    <button id="zoom-fit" class="map-ctrl-btn" title="适配">⊡</button>
+                </div>
+                <div class="map-legend">
+                    <div class="legend-entry"><span class="lg-dot lg-wh"></span><span>仓库</span></div>
+                    <div class="legend-entry"><span class="lg-dot lg-dp"></span><span>配送点</span></div>
+                    <div class="legend-entry"><span class="lg-dot lg-jn"></span><span>路口</span></div>
+                    <div class="legend-entry"><span class="lg-dot lg-vh"></span><span>车辆</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：控制台 -->
+        <div class="console-panel">
+            <!-- 快速演示 -->
+            <section class="console-section">
+                <div class="section-header">
+                    <span class="section-icon">▶</span>
+                    <span class="section-title">快速演示</span>
+                </div>
+                <div class="section-body">
+                    <div class="demo-grid">
+                        <div class="demo-card" data-demo="basic">
+                            <div class="demo-card-title">基础配送</div>
+                            <div class="demo-card-desc">单车单任务，展示A*路径规划算法选择最短路径</div>
+                        </div>
+                        <div class="demo-card" data-demo="multi">
+                            <div class="demo-card-title">多车调度</div>
+                            <div class="demo-card-desc">3车多任务，展示最近空闲车辆优先调度策略</div>
+                        </div>
+                        <div class="demo-card" data-demo="congestion">
+                            <div class="demo-card-title">拥堵绕行</div>
+                            <div class="demo-card-desc">中部路段拥堵，A*自动绕行；后期解除拥堵路径恢复</div>
+                        </div>
+                        <div class="demo-card" data-demo="rush">
+                            <div class="demo-card-title">高峰配送</div>
+                            <div class="demo-card-desc">2车8任务排队，展示任务队列和车辆高利用率调度</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 地图编辑 -->
+            <section class="console-section">
+                <div class="section-header">
+                    <span class="section-icon">✎</span>
+                    <span class="section-title">地图编辑</span>
+                </div>
+                <div class="section-body">
+                    <div class="edit-mode-row">
+                        <button class="mode-btn active" data-mode="view" id="mode-view">
+                            <span class="mode-icon">👁</span> 浏览
+                        </button>
+                        <button class="mode-btn" data-mode="add" id="mode-add">
+                            <span class="mode-icon">＋</span> 添加
+                        </button>
+                        <button class="mode-btn" data-mode="connect" id="mode-connect">
+                            <span class="mode-icon">⎯</span> 连线
+                        </button>
+                        <button class="mode-btn" data-mode="delete" id="mode-delete">
+                            <span class="mode-icon">✕</span> 删除
+                        </button>
+                    </div>
+                    <div id="add-panel" class="edit-panel" style="display:none;">
+                        <div class="edit-hint">点击地图放置节点</div>
+                        <div class="node-type-row">
+                            <button class="ntype-btn active" data-ntype="intersection">
+                                <span class="ntype-dot ntype-jn"></span> 路口
+                            </button>
+                            <button class="ntype-btn" data-ntype="warehouse">
+                                <span class="ntype-dot ntype-wh"></span> 仓库
+                            </button>
+                            <button class="ntype-btn" data-ntype="delivery">
+                                <span class="ntype-dot ntype-dp"></span> 配送点
+                            </button>
+                        </div>
+                        <div class="form-row">
+                            <input type="text" id="node-name-input" class="sys-input" placeholder="节点名称（可选）">
+                        </div>
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="auto-connect" checked>
+                            <span>自动连接最近节点</span>
+                        </label>
+                    </div>
+                    <div id="connect-panel" class="edit-panel" style="display:none;">
+                        <div class="edit-hint">依次点击两个节点连线</div>
+                        <div class="connect-info" id="connect-info">等待选择起点...</div>
+                    </div>
+                    <div id="delete-panel" class="edit-panel" style="display:none;">
+                        <div class="edit-hint">点击节点或道路上方进行删除</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 车辆管理 -->
+            <section class="console-section">
+                <div class="section-header">
+                    <span class="section-icon">▣</span>
+                    <span class="section-title">车辆管理</span>
+                    <span class="section-count" id="vehicle-count">0</span>
+                </div>
+                <div class="section-body">
+                    <div class="input-row">
+                        <select id="vehicle-node" class="sys-select">
+                            <option value="">— 选择部署位置 —</option>
+                        </select>
+                        <button id="btn-add-vehicle" class="action-btn">部署</button>
+                    </div>
+                    <div id="vehicle-list" class="data-list"></div>
+                </div>
+            </section>
+
+            <!-- 任务管理 -->
+            <section class="console-section">
+                <div class="section-header">
+                    <span class="section-icon">◈</span>
+                    <span class="section-title">运输任务</span>
+                    <span class="section-count" id="task-count">0</span>
+                </div>
+                <div class="section-body">
+                    <div class="preset-row">
+                        <button class="preset-chip" data-pickup="1" data-delivery="5">仓库1→配送2</button>
+                        <button class="preset-chip" data-pickup="1" data-delivery="3">仓库1→配送1</button>
+                        <button class="preset-chip" data-pickup="7" data-delivery="10">仓库2→配送4</button>
+                        <button class="preset-chip" data-pickup="7" data-delivery="8">仓库2→配送3</button>
+                    </div>
+                    <div class="input-row">
+                        <select id="task-pickup" class="sys-select">
+                            <option value="">— 取货点 —</option>
+                        </select>
+                    </div>
+                    <div class="input-row">
+                        <select id="task-delivery" class="sys-select">
+                            <option value="">— 配送点 —</option>
+                        </select>
+                    </div>
+                    <button id="btn-add-task" class="action-btn action-primary">创建任务</button>
+                    <div id="task-list" class="data-list"></div>
+                </div>
+            </section>
+
+            <!-- 路况控制 -->
+            <section class="console-section">
+                <div class="section-header">
+                    <span class="section-icon">◉</span>
+                    <span class="section-title">路况模拟</span>
+                </div>
+                <div class="section-body">
+                    <div class="edit-hint">选择拥堵级别后，点击地图上的道路设置路况</div>
+                    <div class="congestion-grid">
+                        <button class="cong-btn active" data-value="0">
+                            <span class="cong-indicator cong-clear"></span>
+                            <span>畅通</span>
+                        </button>
+                        <button class="cong-btn" data-value="0.3">
+                            <span class="cong-indicator cong-light"></span>
+                            <span>轻度</span>
+                        </button>
+                        <button class="cong-btn" data-value="0.6">
+                            <span class="cong-indicator cong-moderate"></span>
+                            <span>中度</span>
+                        </button>
+                        <button class="cong-btn" data-value="1.0">
+                            <span class="cong-indicator cong-heavy"></span>
+                            <span>严重</span>
+                        </button>
+                    </div>
+                    <button id="btn-apply-all" class="action-btn" style="margin-top:8px;width:100%">全部应用</button>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- 底部数据带 -->
+    <footer class="data-band">
+        <div class="data-readouts">
+            <div class="readout">
+                <span class="readout-label">车辆总数</span>
+                <span class="readout-value" id="stat-vehicles">0</span>
+            </div>
+            <div class="readout readout-accent">
+                <span class="readout-label">执行中</span>
+                <span class="readout-value" id="stat-busy">0</span>
+            </div>
+            <div class="readout">
+                <span class="readout-label">任务总数</span>
+                <span class="readout-value" id="stat-tasks">0</span>
+            </div>
+            <div class="readout readout-success">
+                <span class="readout-label">已完成</span>
+                <span class="readout-value" id="stat-completed">0</span>
+            </div>
+            <div class="readout">
+                <span class="readout-label">总里程</span>
+                <span class="readout-value" id="stat-distance">0</span>
+                <span class="readout-unit">m</span>
+            </div>
+            <div class="readout">
+                <span class="readout-label">仿真时间</span>
+                <span class="readout-value" id="stat-time">0</span>
+                <span class="readout-unit">秒</span>
+            </div>
+        </div>
+        <div class="data-charts">
+            <div id="chart-vehicles" class="chart-cell"></div>
+            <div id="chart-tasks" class="chart-cell"></div>
+        </div>
+    </footer>
+
+    <!-- 通知 -->
+    <div id="toast-container" class="toast-rack"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js" defer></script>
+    <script src="js/mapRenderer.js" defer></script>
+    <script src="js/controls.js" defer></script>
+    <script src="js/charts.js" defer></script>
+    <script src="js/app.js" defer></script>
+</body>
+</html>
